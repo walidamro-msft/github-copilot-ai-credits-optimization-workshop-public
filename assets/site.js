@@ -9,7 +9,7 @@ const WORKSHOP = {
   tagline: "Developer Workshop",
   brandIcon: "images/brand/github-copilot-logo.png",
   copyright: "Created by Walid Amro (CSA at Microsoft).",
-  lastUpdated: "2026-11-02",
+  lastUpdated: "2026-12-28",
   showTrainerLink: true,
   footerLinks: [
     { label: "Home", href: "index.html" },
@@ -205,6 +205,66 @@ function wireToggle() {
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (event) => {
     if (!localStorage.getItem(STORAGE_KEY)) applyTheme(event.matches ? "dark" : "light", false);
   });
+}
+
+/* ---------------------------------- Search ----------------------------------- */
+
+function initSearch() {
+  const nav = document.querySelector(".site-nav");
+  if (!nav || !(WORKSHOP.showSearch ?? true)) return;
+
+  const toPages = (items, kind) => items
+    .filter((item) => !/^https?:\/\//.test(item.href))
+    .map((item) => ({ kind, label: item.label, href: url(item.href) }));
+  const pages = [...toPages(flattenTopics(TOPICS), "Topic"), ...toPages(LABS, "Lab")];
+
+  const open = async () => {
+    try {
+      const { openSearch } = await import("./search.js");
+      await openSearch(pages);
+    } catch (error) {
+      console.error("Search failed to load", error);
+    }
+  };
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "nav-search";
+  button.title = "Search (press /)";
+  button.setAttribute("aria-label", "Search");
+  button.setAttribute("aria-keyshortcuts", "/ Control+K Meta+K");
+  button.innerHTML = `
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="M16 16l4.5 4.5"></path></svg>
+    <span>Search</span>
+    <kbd>/</kbd>`;
+  button.addEventListener("click", open);
+  nav.appendChild(button);
+
+  document.addEventListener("keydown", (event) => {
+    const typing = event.target.closest?.("input, textarea, select, [contenteditable]");
+    const slash = event.key === "/" && !typing && !event.ctrlKey && !event.metaKey && !event.altKey;
+    const commandK = event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey;
+    if (!slash && !commandK) return;
+    event.preventDefault();
+    open();
+  });
+}
+
+// Diagrams and code blocks change height after the browser has scrolled to the linked section,
+// so keep it in place until the page settles or the visitor takes over.
+function keepLinkedSectionInView() {
+  // Not ":target": browsers set it only after this script has run.
+  const target = location.hash && document.getElementById(location.hash.slice(1));
+  if (!target) return;
+  const observer = new ResizeObserver(() => target.scrollIntoView({ behavior: "instant" }));
+  const stop = () => {
+    observer.disconnect();
+    userActions.forEach((name) => window.removeEventListener(name, stop));
+  };
+  const userActions = ["wheel", "touchstart", "pointerdown", "keydown", "hashchange"];
+  userActions.forEach((name) => window.addEventListener(name, stop, { passive: true }));
+  observer.observe(document.body);
+  window.setTimeout(stop, 5000);
 }
 
 /* ------------------------------ Page enhancers ------------------------------ */
@@ -460,6 +520,8 @@ function boot() {
   buildFooter();
   initMermaid();
   wireToggle();
+  initSearch();
+  keepLinkedSectionInView();
   enhanceTocWithPageTitle();
   enhanceCodeBlocks();
   initPrismHighlighting();
